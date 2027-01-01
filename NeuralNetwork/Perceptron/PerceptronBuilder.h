@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NeuralNetwork/Perceptron/Perceptron.h"
+#include "NeuralNetwork/NeuralLayer/Conv2dLayer.h"
 #include "NeuralNetwork/NeuralLayer/ConvolutionLayer.h"
 #include "NeuralNetwork/NeuralLayer/InputLayer.h"
 #include "NeuralNetwork/NeuralLayer/NeuralLayer.h"
@@ -82,6 +83,15 @@ namespace nn {
         constexpr auto conv() const {
             using DefaultConfig = SlidingWindowConfig< 8, 8, nn::Kernel< 3, 3, 1 > >;
             return ConvBuilder< VarType, DefaultConfig, CurrentLayer, PrevLayers... >{};
+        }
+
+        template< std::size_t InC, std::size_t OutC, std::size_t Width, std::size_t Height,
+                  std::size_t KWidth, std::size_t KHeight, std::size_t Stride = 1,
+                  std::size_t Padding = 0, std::size_t Groups = 1 >
+        constexpr auto conv2d() const {
+            using L = Conv2dLayer< InC, OutC, Width, Height, KWidth, KHeight,
+                                   Stride, Padding, Groups >;
+            return PerceptronBuilder< VarType, L, PrevLayers..., CurrentLayer >{};
         }
 
         template< template< class > class PoolingAlgo, typename SlidingWindow >

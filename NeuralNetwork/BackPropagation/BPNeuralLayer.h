@@ -200,3 +200,5 @@ namespace nn::bp {
         }
     };
 } // namespace nn::bp
+
+#include "NeuralNetwork/BackPropagation/BPConv2dNeuralLayer.h"

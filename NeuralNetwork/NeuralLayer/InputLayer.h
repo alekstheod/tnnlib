@@ -35,6 +35,9 @@ namespace nn {
             template< unsigned int inputs >
             using adjust = InputLayer< typename Internal::template adjust< inputs > >;
 
+            template< typename N >
+            using with_neuron = InputLayer< typename Internal::template with_neuron< N > >;
+
             template< typename VarType >
             using use = InputLayer< typename Internal::template use< VarType > >;
 

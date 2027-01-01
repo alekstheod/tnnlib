@@ -105,6 +105,70 @@ This produces `perceptron.json` in the working directory. Run recognition agains
 bazel run //ocr:ocr -- perceptron.json external/OcrSamples/samples/0_4.png
 ```
 
+## Converting PyTorch / JAX models
+
+`Utilities/ModelConverter/convert.py` translates trained weights into a tnnlib
+cereal JSON `BPContext` (`weights`, `biases`, `connections`). The C++ `Perceptron`
+type (layer types and activations are compile-time templates) is declared in your
+C++ code, as in `ocr/src/main.cpp`.
+
+```bash
+python3 Utilities/ModelConverter/convert.py state_dict.pt --spec spec.json \
+    -o perceptron.json
+```
+
+A spec describes the layer sequence and weight keys; `layout` is `torch` (default)
+or `jax`:
+
+```json
+{
+  "layout": "torch",
+  "input_shape": [1, 6, 6],
+  "layers": [
+    {"type": "conv2d", "weight": "c.weight", "bias": "c.bias", "kernel": [3, 3], "padding": 1},
+    {"type": "batchnorm2d", "gamma": "bn.weight", "beta": "bn.bias",
+     "running_mean": "bn.running_mean", "running_var": "bn.running_var"},
+    {"type": "activation", "activation": "relu"},
+    {"type": "avgpool2d", "kernel": [2, 2], "stride": 2},
+    {"type": "linear", "weight": "fc.weight", "bias": "fc.bias", "activation": "softmax"}
+  ]
+}
+```
+
+Load the result into your `Perceptron` type in C++:
+
+```cpp
+#include "NeuralNetwork/BackPropagation/BepAlgorithm.h"
+#include "NeuralNetwork/Serialization/Cereal.h"
+#include <cereal/archives/json.hpp>
+#include <fstream>
+
+using MyPerceptron = /* nn::Perceptron<...> matching the trained model */;
+nn::bp::BepAlgorithm< MyPerceptron > algorithm(0.01f);
+std::ifstream file("perceptron.json");
+{
+    cereal::JSONInputArchive archive(file);
+    archive(cereal::make_nvp("context", algorithm.context()));
+}
+```
+
+Works with PyTorch `.pt`/`.pth` state dicts and JAX/NumPy `.npz`/`.pkl` dicts.
+Supported: `linear`/`dense`, `conv2d`, `avgpool2d`/`maxpool2d`, `batchnorm1d`/
+`batchnorm2d` (folded into the preceding affine layer), and `activation`/
+`flatten`/`dropout`/`identity` entries.
+
+Limitations:
+- tnnlib's `ConvolutionLayer` has no weight sharing or channels; `conv2d` is
+  unrolled exactly into an equivalent dense layer (supporting stride, padding,
+  dilation and groups).
+- `PoolingLayer` handles one feature map without padding. Multi-channel average
+  pooling is unrolled into a dense layer; multi-channel max pooling cannot be
+  represented exactly.
+- `BatchNorm` must follow a linear/conv layer and precede its activation.
+- Custom `ConnectionData` overrides (recurrent/cross-layer wiring) are not emitted.
+
+Run converter unit tests with `python3 -m unittest discover -s Utilities/ModelConverter -v`.
+
 ## Documentation
 
 - [Detailed documentation](doc/documentation.md)

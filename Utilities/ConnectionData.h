@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <iterator>
 #include <limits>
@@ -54,6 +55,14 @@ namespace nn {
          },
          outputs);
         return result;
+    }
+
+    template< typename Var, std::size_t N >
+    const Var* outputOf(const std::array< Var, N >& outputs, const Connection& src) {
+        if(!src.is_connected() || src.neuron >= N) {
+            return nullptr;
+        }
+        return outputs.data() + src.neuron;
     }
 
 } // namespace nn
