@@ -1,6 +1,6 @@
 #pragma once
 
-#include "NeuralNetwork/NeuralLayer/Container.h"
+namespace nn { namespace detail { template<typename T> struct Layer; template<typename T> struct NeuralLayer; } }
 
 #include <MPL/Algorithm.h>
 

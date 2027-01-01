@@ -185,21 +185,21 @@ namespace nn::bp {
 
         template< typename Iterator, typename OutputIterator >
         void forwardPass(Iterator begin, Iterator end, OutputIterator out) {
-            auto& inputLayer = std::get< 0 >(m_layers);
-            unsigned int inputId = 0;
+            constexpr auto featuresPerInput = std::tuple_element_t< 0, Layers >::inputs();
+            std::array< Var, inputsNumber * featuresPerInput > features{};
+            std::size_t inputId = 0;
             while(begin != end) {
                 for(std::size_t featureIdx = 0; featureIdx < begin->value.size();
                     ++featureIdx) {
-                    inputLayer[inputId][featureIdx].weight = 1.f;
-                    inputLayer[inputId].setBias({});
-                    inputLayer[inputId][featureIdx].value = begin->value[featureIdx];
+                    features[inputId * featuresPerInput + featureIdx] = begin->value[featureIdx];
                 }
-                begin++;
-                inputId++;
+                ++inputId;
+                ++begin;
             }
 
-            auto& inputLayer0 = std::get< 0 >(m_layers);
-            inputLayer0.template calculateOutputs< typename BPCtx::Forward, 0 >(m_bpContext.outputs);
+            auto& inputLayer = std::get< 0 >(m_layers);
+            inputLayer.template calculateInputOutputs< typename BPCtx::Forward, 0 >(
+             m_bpContext.outputs, features);
 
             utils::for_< size() - 1U >([this](auto i) {
                 auto& layer = std::get< i.value + 1 >(m_layers);

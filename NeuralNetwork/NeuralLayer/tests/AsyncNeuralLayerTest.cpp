@@ -1,13 +1,13 @@
 #include "NeuralNetwork/NeuralLayer/Thread/AsyncNeuralLayer.h"
 #include "NeuralNetwork/NeuralLayer/NeuralLayer.h"
+#include "NeuralNetwork/BackPropagation/BPContext.h"
 #include "NeuralNetwork/ActivationFunction/TanhFunction.h"
 #include "NeuralNetwork/Neuron/Neuron.h"
 
-#include <range/v3/all.hpp>
+#include <array>
 
 #define CATCH_CONFIG_NO_CPP17_UNCAUGHT_EXCEPTIONS
 #include <catch2/catch_all.hpp>
-
 
 namespace {
     SCENARIO("AsyncNeuralLayer compared to regular NeuralLayer",
@@ -15,34 +15,38 @@ namespace {
         GIVEN(
          "A AsyncNeuralLayer layer with 2 neurons and 2 inputs as well as a "
          "regular layer with the same topology") {
-            nn::NeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 > regularLayer;
-            nn::AsyncNeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 > asyncLayer;
+            using Pred = nn::NeuralLayer< nn::Neuron, nn::TanhFunction, 2 >;
+            using Layer = nn::NeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 >;
+            using Async = nn::AsyncNeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 >;
+            using Ctx = nn::bp::BPContext< float, std::tuple< Pred, Layer > >;
+            using AsyncCtx = nn::bp::BPContext< float, std::tuple< Pred, Async > >;
 
-            for(auto i : {0, 1}) {
-                asyncLayer[i].setBias(regularLayer[i].getBias());
-                for(auto j : {0, 1}) {
-                    asyncLayer[i].setWeight(j, regularLayer[i].getWeight(j));
-                }
+            Layer regularLayer;
+            Async asyncLayer;
+            Ctx regCtx;
+            AsyncCtx asyncCtx;
+            std::get< 0 >(regCtx.outputs) = {0.1f, 0.2f};
+            std::get< 0 >(asyncCtx.outputs) = {0.1f, 0.2f};
+
+            for(auto& w : std::get< 1 >(regCtx.weights)) {
+                w = 0.5f;
             }
-
-            regularLayer[0].setInput(0, 0.1f);
-            regularLayer[0].setInput(1, 0.2f);
-            regularLayer[1].setInput(0, 0.1f);
-            regularLayer[1].setInput(1, 0.2f);
-
-            asyncLayer[0].setInput(0, 0.1f);
-            asyncLayer[0].setInput(1, 0.2f);
-            asyncLayer[1].setInput(0, 0.1f);
-            asyncLayer[1].setInput(1, 0.2f);
+            for(auto& w : std::get< 1 >(asyncCtx.weights)) {
+                w = 0.5f;
+            }
+            for(auto& b : std::get< 1 >(regCtx.biases)) {
+                b = 0.25f;
+            }
+            for(auto& b : std::get< 1 >(asyncCtx.biases)) {
+                b = 0.25f;
+            }
 
             WHEN("The weights and the inputs of both layers are identical") {
                 THEN("The output is of both layers identical") {
-                    using Context = std::tuple< std::array< float, 2 > >;
-                    Context regCtx, asyncCtx;
-                    regularLayer.calculateOutputs< Context, 0 >(regCtx);
-                    asyncLayer.calculateOutputs< Context, 0 >(asyncCtx);
-                    const auto expected_output = std::get< 0 >(regCtx)[0];
-                    const auto actual_output = std::get< 0 >(asyncCtx)[0];
+                    regularLayer.template calculateOutputs< Ctx::Forward, 1, 0 >(regCtx.outputs, regCtx);
+                    asyncLayer.template calculateOutputs< AsyncCtx::Forward, 1, 0 >(asyncCtx.outputs, asyncCtx);
+                    const auto expected_output = std::get< 1 >(regCtx.outputs)[0];
+                    const auto actual_output = std::get< 1 >(asyncCtx.outputs)[0];
                     REQUIRE_THAT(expected_output, Catch::Matchers::WithinRel(actual_output));
                 }
             }

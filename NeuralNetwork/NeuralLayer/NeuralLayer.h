@@ -1,6 +1,5 @@
 #pragma once
 
-#include "NeuralNetwork/NeuralLayer/Container.h"
 #include "NeuralNetwork/NeuralLayer/Vector.h"
 #include "NeuralNetwork/NeuralLayer/Tuple.h"
 
@@ -50,7 +49,7 @@ namespace nn {
             static_assert(size() > 0,
                           "Invalid template argument neuronsNumber == 0");
             static_assert(inputs() >= 1,
-                          "Invalid template argument inputsNumber <= 1");
+                          "Invalid template argument inputsNumber >= 1");
 
             /// Default source of input slot `slot` of neuron `neuron` when
             /// this layer sits at `layerIdx` in a perceptron: the matching
@@ -76,25 +75,21 @@ namespace nn {
                 });
             }
 
-            template< typename Context, std::size_t myIdx, std::size_t predecessorIdx >
-            void calculateOutputs(Context& ctx) {
-                auto& predecessorOutputs = std::get< predecessorIdx >(ctx);
+            template< typename Context, std::size_t myIdx, typename Features >
+            void calculateInputOutputs(Context& ctx, const Features& features) {
                 auto& myOutputs = std::get< myIdx >(ctx);
-                constexpr auto inputCount = inputs();
-                const auto predSize = predecessorOutputs.size();
-
-                std::array< Var, size() > dotProducts;
-                utils::for_< size() >([this, &predecessorOutputs, &dotProducts, predSize](auto i) {
-                    auto& neuron = utils::get< i.value >(m_neurons);
-                    dotProducts[i.value] =
-                     neuron.calcDotProduct(predecessorOutputs.data(),
-                                           predSize < inputCount ? predSize : inputCount);
+                constexpr auto nInputs = inputs();
+                std::array< Var, size() > dots{};
+                utils::for_< size() >([&](auto i) {
+                    Var dot{};
+                    for(std::size_t s = 0; s < nInputs; ++s) {
+                        dot += features[i.value * nInputs + s];
+                    }
+                    dots[i.value] = dot;
                 });
-
-                utils::for_< size() >([this, &dotProducts, &myOutputs](auto i) {
-                    const auto output = utils::get< i.value >(m_neurons).calculateOutput(
-                     dotProducts[i.value], std::cbegin(dotProducts), std::cend(dotProducts));
-                    myOutputs[i.value] = output;
+                utils::for_< size() >([this, &dots, &myOutputs](auto i) {
+                    myOutputs[i.value] = utils::get< i.value >(m_neurons).calculateOutput(
+                     dots[i.value], std::cbegin(dots), std::cend(dots));
                 });
             }
 
@@ -119,28 +114,12 @@ namespace nn {
                 });
 
                 utils::for_< size() >([this, &dotProducts, &myOutputs](auto i) {
-                    const auto output = utils::get< i.value >(m_neurons).calculateOutput(
+                    myOutputs[i.value] = utils::get< i.value >(m_neurons).calculateOutput(
                      dotProducts[i.value], std::cbegin(dotProducts), std::cend(dotProducts));
-                    myOutputs[i.value] = output;
                 });
             }
 
-            template< typename Context, std::size_t myIdx >
-            void calculateOutputs(Context& ctx) {
-                auto& myOutputs = std::get< myIdx >(ctx);
 
-                std::array< Var, size() > dotProducts;
-                utils::for_< size() >([this, &dotProducts](auto i) {
-                    dotProducts[i.value] =
-                     utils::get< i.value >(m_neurons).calcDotProduct();
-                });
-
-                utils::for_< size() >([this, &dotProducts, &myOutputs](auto i) {
-                    const auto output = utils::get< i.value >(m_neurons).calculateOutput(
-                     dotProducts[i.value], std::cbegin(dotProducts), std::cend(dotProducts));
-                    myOutputs[i.value] = output;
-                });
-            }
 
           private:
             using Base::m_neurons;

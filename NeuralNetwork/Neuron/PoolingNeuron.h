@@ -1,5 +1,7 @@
 #pragma once
 
+#include "NeuralNetwork/Neuron/INeuron.h"
+
 #include <algorithm>
 #include <numeric>
 
@@ -24,12 +26,9 @@ namespace nn {
     namespace detail {
 
         template< typename VarType, typename PoolingAlgo, std::size_t inputsNumber >
-        struct PoolingNeuron {
+        struct PoolingNeuron : INeuron< VarType > {
             using Var = VarType;
-
             using OutputFunction = PoolingAlgo;
-            using Input = Var;
-            using Inputs = std::array< Var, inputsNumber >;
 
             template< typename V >
             using use = PoolingNeuron< V, PoolingAlgo, inputsNumber >;
@@ -39,55 +38,14 @@ namespace nn {
 
             static_assert(inputsNumber > 0, "Invalid number of inputs");
 
-            auto cbegin() const {
-                return std::cbegin(m_inputs);
-            }
-
-            auto cend() const {
-                return std::cend(m_inputs);
-            }
-
             static constexpr auto size() {
                 return inputsNumber;
             }
 
-            Var& operator[](std::size_t id) {
-                return m_inputs[id];
-            }
-
-            const Var& operator[](const ::size_t id) const {
-                return m_inputs[id];
-            }
-
-            void setInput(std::size_t inputId, const Var& value) {
-                m_inputs[inputId] = value;
-            }
-
-            const Var& getOutput() const {
-                return m_output;
-            }
-
-            Var getWeight(std::size_t) const {
-                return {};
-            }
-
-            Var getBias() const {
-                return {};
-            }
-
             template< typename Iterator >
-            const Var& calculateOutput(const Var&, Iterator, Iterator) {
-                m_output = PoolingAlgo{}(std::begin(m_inputs), std::end(m_inputs));
-                return m_output;
+            Var calculateOutput(const Var&, Iterator begin, Iterator end) const {
+                return PoolingAlgo{}(begin, end);
             }
-
-            Var calcDotProduct() const {
-                return Var{};
-            }
-
-          private:
-            std::array< Var, inputsNumber > m_inputs{Var{}};
-            Var m_output{};
         };
     } // namespace detail
 

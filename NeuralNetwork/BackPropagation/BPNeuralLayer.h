@@ -122,29 +122,18 @@ namespace nn::bp {
             auto& biases = std::get< myIdx >(ctx.biases);
             const auto& connections = std::get< myIdx >(ctx.connections);
             constexpr auto inputsNumber = inputs();
+            const auto& outputs = ctx.outputs;
 
-            if constexpr (myIdx > 0) {
-                const auto& outputs = ctx.outputs;
-                for_each([&](auto i, auto&) {
-                    const Var delta = deltas[i.value];
-                    for(std::size_t s = 0; s < inputsNumber; ++s) {
-                        const auto& connection = connections[i.value * inputsNumber + s];
-                        if(const Var* input = outputOf< Var >(outputs, connection)) {
-                            weights[i.value * inputsNumber + s] -= learningRate * (*input) * delta;
-                        }
+            for_each([&](auto i, auto&) {
+                const Var delta = deltas[i.value];
+                for(std::size_t s = 0; s < inputsNumber; ++s) {
+                    const auto& connection = connections[i.value * inputsNumber + s];
+                    if(const Var* input = outputOf< Var >(outputs, connection)) {
+                        weights[i.value * inputsNumber + s] -= learningRate * (*input) * delta;
                     }
-                    biases[i.value] -= learningRate * delta;
-                });
-            } else {
-                for_each([&](auto i, auto& neuron) {
-                    const Var delta = deltas[i.value];
-                    for(std::size_t s = 0; s < inputsNumber; ++s) {
-                        const Var input = neuron[s].value;
-                        weights[i.value * inputsNumber + s] -= learningRate * input * delta;
-                    }
-                    biases[i.value] -= learningRate * delta;
-                });
-            }
+                }
+                biases[i.value] -= learningRate * delta;
+            });
         }
 
         template< typename BPCtx, std::size_t myIdx >
@@ -154,29 +143,18 @@ namespace nn::bp {
             auto& biasGrads = std::get< myIdx >(ctx.biasGradients);
             const auto& connections = std::get< myIdx >(ctx.connections);
             constexpr auto inputsNumber = inputs();
+            const auto& outputs = ctx.outputs;
 
-            if constexpr (myIdx > 0) {
-                const auto& outputs = ctx.outputs;
-                for_each([&](auto i, auto&) {
-                    const Var delta = deltas[i.value];
-                    for(std::size_t s = 0; s < inputsNumber; ++s) {
-                        const auto& connection = connections[i.value * inputsNumber + s];
-                        if(const Var* input = outputOf< Var >(outputs, connection)) {
-                            weightGrads[i.value * inputsNumber + s] += (*input) * delta;
-                        }
+            for_each([&](auto i, auto&) {
+                const Var delta = deltas[i.value];
+                for(std::size_t s = 0; s < inputsNumber; ++s) {
+                    const auto& connection = connections[i.value * inputsNumber + s];
+                    if(const Var* input = outputOf< Var >(outputs, connection)) {
+                        weightGrads[i.value * inputsNumber + s] += (*input) * delta;
                     }
-                    biasGrads[i.value] += delta;
-                });
-            } else {
-                for_each([&](auto i, auto& neuron) {
-                    const Var delta = deltas[i.value];
-                    for(std::size_t s = 0; s < inputsNumber; ++s) {
-                        const Var input = neuron[s].value;
-                        weightGrads[i.value * inputsNumber + s] += input * delta;
-                    }
-                    biasGrads[i.value] += delta;
-                });
-            }
+                }
+                biasGrads[i.value] += delta;
+            });
         }
 
         template< typename BPCtx, std::size_t myIdx >

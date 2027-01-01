@@ -24,16 +24,10 @@ namespace {
             TestPerceptron perceptron;
             using Input = typename TestPerceptron::Input;
 
-            auto& inputLayer = std::get< 0 >(perceptron.layers());
-            for(auto& neuron : inputLayer) {
-                neuron.setBias(0.0f);
-                neuron.setWeight(0, 1.0f);
-                neuron.setWeight(1, 0.0f);
-            }
-            auto& hiddenLayer = std::get< 1 >(perceptron.layers());
-            hiddenLayer[0].setBias(0.0f);
-            for(int i = 0; i < 3; ++i) {
-                hiddenLayer[0].setWeight(i, 1.0f);
+            typename TestPerceptron::Weights ctx;
+            std::get<1>(ctx.biases)[0] = 0.0f;
+            for(auto& w : std::get<1>(ctx.weights)) {
+                w = 1.0f;
             }
 
             WHEN(
@@ -44,7 +38,7 @@ namespace {
                 input[2] = Input{{{0.2f, 0.0f}}};
 
                 std::array< float, 1 > output{0.f};
-                perceptron.evaluate(input.begin(), input.end(), output.begin());
+                perceptron.evaluate(input.begin(), input.end(), output.begin(), ctx);
 
                 float n0 = 1.0f / (1.0f + std::exp(-2.0f));
                 float n1 = 1.0f / (1.0f + std::exp(-0.5f));
@@ -64,7 +58,7 @@ namespace {
                 input[2] = typename TestPerceptron::Input{{{0.1f, 0.1f}}};
 
                 std::array< float, 1 > output{0.f};
-                perceptron.evaluate(input.begin(), input.end(), output.begin());
+                perceptron.evaluate(input.begin(), input.end(), output.begin(), ctx);
 
                 THEN("Output should sum all input values through sigmoid") {
                     float n0 = 1.0f / (1.0f + std::exp(-10.0f));

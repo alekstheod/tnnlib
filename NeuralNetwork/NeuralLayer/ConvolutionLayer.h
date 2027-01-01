@@ -48,6 +48,22 @@ namespace nn {
             const std::size_t inY = inputId / gridWidth;
             return (inY - winY) * K::width + (inX - winX);
         }
+
+        static constexpr Connection connection(std::size_t layerIdx,
+                                     std::size_t windowId,
+                                     std::size_t slot) {
+            if(layerIdx == 0) {
+                return {};
+            }
+            const std::size_t winX = (windowId % windowsPerRow) * K::stride;
+            const std::size_t winY = (windowId / windowsPerRow) * K::stride;
+            const std::size_t inX = winX + (slot % K::width);
+            const std::size_t inY = winY + (slot / K::width);
+            if(inX >= gridWidth || inY >= gridHeight) {
+                return {};
+            }
+            return Connection{layerIdx - 1, inY * gridWidth + inX};
+        }
     };
 
     namespace detail {
@@ -81,61 +97,12 @@ namespace nn {
             static constexpr Connection defaultConnection(std::size_t layerIdx,
                                                           std::size_t neuron,
                                                           std::size_t slot) {
-                if(layerIdx == 0) {
-                    return {};
-                }
-                const std::size_t winX = (neuron % Grid::windowsPerRow) * Grid::K::stride;
-                const std::size_t winY = (neuron / Grid::windowsPerRow) * Grid::K::stride;
-                const std::size_t inX = winX + (slot % Grid::K::width);
-                const std::size_t inY = winY + (slot / Grid::K::width);
-                return Connection{layerIdx - 1, inY * Grid::width + inX};
+                return Grid::connection(layerIdx, neuron, slot);
             }
 
             template< template< class > typename NewType >
             using wrap =
              ConvolutionLayer< typename Internal::template wrap< NewType >, Grid >;
-
-            void setInput(unsigned int inputId, const Var& value) {
-                auto& self = *this;
-                for(std::size_t w = 0; w < Grid::framesNumber; ++w) {
-                    auto& neuron = self[w];
-                    if(Grid::contains(inputId, w)) {
-                        neuron.setInput(Grid::localize(inputId, w), value);
-                    }
-                }
-            }
-
-            template< typename Context, std::size_t myIdx >
-            void calculateOutputs(Context& ctx) {
-                auto& myOutputs = std::get< myIdx >(ctx);
-                std::array< Var, size() > dotProducts;
-                Internal::for_each([&](auto i, auto& neuron) {
-                    dotProducts[i.value] = neuron.calcDotProduct();
-                });
-                Internal::for_each([&](auto i, auto& neuron) {
-                    const auto output = neuron.calculateOutput(
-                     dotProducts[i.value], std::cbegin(dotProducts), std::cend(dotProducts));
-                    myOutputs[i.value] = output;
-                });
-            }
-
-            template< typename Context, std::size_t myIdx, std::size_t predecessorIdx >
-            void calculateOutputs(Context& ctx) {
-                auto& predecessorOutputs = std::get< predecessorIdx >(ctx);
-                auto& myOutputs = std::get< myIdx >(ctx);
-                for (std::size_t i = 0; i < predecessorOutputs.size(); ++i) {
-                    setInput(i, predecessorOutputs[i]);
-                }
-                std::array< Var, size() > dotProducts;
-                Internal::for_each([&](auto i, auto& neuron) {
-                    dotProducts[i.value] = neuron.calcDotProduct();
-                });
-                Internal::for_each([&](auto i, auto& neuron) {
-                    const auto output = neuron.calculateOutput(
-                     dotProducts[i.value], std::cbegin(dotProducts), std::cend(dotProducts));
-                    myOutputs[i.value] = output;
-                });
-            }
 
             template< typename Context, std::size_t myIdx, std::size_t predecessorIdx, typename W >
             void calculateOutputs(Context& ctx, const W& wctx) {
@@ -145,23 +112,19 @@ namespace nn {
                 const auto& connections = std::get< myIdx >(wctx.connections);
                 constexpr auto neuronInputs = Internal::inputs();
                 std::array< Var, size() > dotProducts;
-                auto& self = *this;
                 Internal::for_each([&](auto i, auto&) {
                     Var dot = biases[i.value];
                     for(std::size_t s = 0; s < neuronInputs; ++s) {
                         const auto& connection = connections[i.value * neuronInputs + s];
-                        const Var* input = outputOf< Var >(ctx, connection);
-                        self[i.value].setInput(s, input ? *input : Var{});
-                        if(input) {
+                        if(const Var* input = outputOf< Var >(ctx, connection)) {
                             dot += *input * weights[i.value * neuronInputs + s];
                         }
                     }
                     dotProducts[i.value] = dot;
                 });
                 Internal::for_each([&](auto i, auto& neuron) {
-                    const auto output = neuron.calculateOutput(
+                    myOutputs[i.value] = neuron.calculateOutput(
                      dotProducts[i.value], std::cbegin(dotProducts), std::cend(dotProducts));
-                    myOutputs[i.value] = output;
                 });
             }
         };

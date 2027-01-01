@@ -6,7 +6,10 @@
 #include <MPL/Algorithm.h>
 #include <MPL/TypeTraits.h>
 
+#include <ConnectionData.h>
+
 #include <tuple>
+#include <utility>
 
 namespace nn {
 
@@ -59,6 +62,50 @@ namespace nn {
             using Input = typename InputLayerType::Input;
             using Context = std::tuple< std::array< Var, L::size() >... >;
 
+            template< typename Tup >
+            struct WeightsFor;
+
+            template< typename... Ts >
+            struct WeightsFor< std::tuple< Ts... > > {
+                using WeightsContext = std::tuple< std::array< Var, Ts::size() * Ts::inputs() >... >;
+                using BiasesContext = std::tuple< std::array< Var, Ts::size() >... >;
+                using ConnectionsContext = std::tuple< std::array< Connection, Ts::size() * Ts::inputs() >... >;
+            };
+
+            using ContextTraits = WeightsFor< Layers >;
+            using WeightsContext = typename ContextTraits::WeightsContext;
+            using BiasesContext = typename ContextTraits::BiasesContext;
+            using ConnectionsContext = typename ContextTraits::ConnectionsContext;
+
+            struct Weights {
+                WeightsContext weights{};
+                BiasesContext biases{};
+                ConnectionsContext connections{ defaultConnections() };
+
+                static ConnectionsContext defaultConnections() {
+                    ConnectionsContext result{};
+                    init(result, std::make_index_sequence<sizeof...(L)>{});
+                    return result;
+                }
+
+                template< std::size_t... Is >
+                static void init(ConnectionsContext& result, std::index_sequence<Is...>) {
+                    (initLayer<Is>(result), ...);
+                }
+
+                template< std::size_t LayerIdx >
+                static void initLayer(ConnectionsContext& result) {
+                    using Layer = std::tuple_element_t<LayerIdx, Layers>;
+                    constexpr auto numInputs = Layer::inputs();
+                    auto& layer = std::get<LayerIdx>(result);
+                    for(std::size_t n = 0; n < Layer::size(); ++n) {
+                        for(std::size_t s = 0; s < numInputs; ++s) {
+                            layer[n * numInputs + s] = Layer::defaultConnection(LayerIdx, n, s);
+                        }
+                    }
+                }
+            };
+
           private:
             Layers m_layers;
             Context m_context;
@@ -80,35 +127,27 @@ namespace nn {
                 return m_context;
             }
 
-            /*!
-             * @brief this method will evaluate the outputs of perceptron.
-             * @param begin is the iterator which is pointing to the first input
-             * @param end the iterator which is pointing to the last input
-             * @param out the output iterator where the results of the
-             * evaluation will be stored.
-             */
-            template< typename Iterator, typename OutputIterator >
-            void evaluate(Iterator begin, Iterator end, OutputIterator out) {
-                auto& inputLayer = std::get< 0 >(m_layers);
-                unsigned int inputId = 0;
+            template< typename Iterator, typename OutputIterator, typename Ctx >
+            void evaluate(Iterator begin, Iterator end, OutputIterator out, Ctx& ctx) {
+                constexpr auto featuresPerInput = InputLayerType::inputs();
+                std::array< Var, inputs() * featuresPerInput > features{};
+                std::size_t inputId = 0;
                 while(begin != end) {
                     for(std::size_t featureIdx = 0; featureIdx < begin->value.size();
                         ++featureIdx) {
-                        inputLayer[inputId][featureIdx].weight = 1.f;
-                        inputLayer[inputId].setBias({});
-                        inputLayer[inputId][featureIdx].value = begin->value[featureIdx];
+                        features[inputId * featuresPerInput + featureIdx] = begin->value[featureIdx];
                     }
-                    begin++;
-                    inputId++;
+                    ++inputId;
+                    ++begin;
                 }
 
-                auto& inputLayer0 = std::get< 0 >(m_layers);
-                inputLayer0.template calculateOutputs< decltype(m_context), 0 >(m_context);
+                auto& inputLayer = std::get< 0 >(m_layers);
+                inputLayer.template calculateInputOutputs< Context, 0 >(m_context, features);
 
-                utils::for_< size() - 1U >([this](auto i) {
+                utils::for_< size() - 1U >([this, &ctx](auto i) {
                     auto& layer = utils::get< i.value + 1 >(m_layers);
                     layer.template calculateOutputs< decltype(m_context), i.value + 1, i.value >(
-                     m_context);
+                     m_context, ctx);
                 });
 
                 auto& outputCtx = std::get< size() - 1U >(m_context);
@@ -116,6 +155,12 @@ namespace nn {
                     *out = val;
                     ++out;
                 }
+            }
+
+            template< typename Iterator, typename OutputIterator >
+            void evaluate(Iterator begin, Iterator end, OutputIterator out) {
+                Weights ctx{};
+                evaluate(begin, end, out, ctx);
             }
         };
     } // namespace detail
