@@ -28,9 +28,7 @@ namespace nn {
         template< class Internal >
         struct OpenCLNeuralLayer : private Internal {
 
-            OpenCLNeuralLayer() {
-                syncWeights();
-            }
+            OpenCLNeuralLayer() = default;
 
             struct OpenCLProgram {
                 cl::Context context{createContext()};
@@ -82,99 +80,35 @@ namespace nn {
             using Internal::defaultConnection;
             using Internal::inputs;
 
-            const Var& getWeight(std::size_t neuronId, std::size_t inputId) const {
-                return m_weights[neuronId * inputs() + inputId];
-            }
-
-            void setInput(unsigned int inputId, const Var& value) {
-                auto& self = *this;
-                utils::for_< size() >([&self, inputId, &value](const auto& i) mutable {
-                    const auto idx = i.value * inputs() + inputId;
-                    self.m_inputs[idx] = value;
-                    self[i.value][inputId].value = value;
-                    self.m_weights[idx] = self[i.value][inputId].weight;
-                });
-            }
-
-            template< typename Layer >
-            void calculateOutputs(Layer& nextLayer) {
-                calculate();
-                auto& self = *this;
-                for(unsigned int i = 0; i < size(); i++) {
-                    nextLayer.setInput(i, self[i].getOutput());
-                }
-            }
-
-            void calculateOutputs() {
-                calculate();
-            }
-
-            template< typename Context, std::size_t myIdx >
-            void calculateOutputs(Context& ctx) {
-                calculate();
-                auto& myOutputs = std::get< myIdx >(ctx);
-                auto& self = *this;
-                for(std::size_t i = 0; i < size(); ++i) {
-                    myOutputs[i] = self[i].getOutput();
-                }
-            }
-
-            template< typename Context, std::size_t myIdx, std::size_t predecessorIdx >
-            void calculateOutputs(Context& ctx) {
-                auto& predecessorOutputs = std::get< predecessorIdx >(ctx);
-                auto& myOutputs = std::get< myIdx >(ctx);
-                auto& self = *this;
-
-                const auto predSize = predecessorOutputs.size();
-                for(std::size_t j = 0; j < inputs(); ++j) {
-                    Var value{};
-                    if(j < predSize) {
-                        value = static_cast< Var >(predecessorOutputs[j]);
-                    }
-                    for(std::size_t i = 0; i < size(); ++i) {
-                        const auto idx = i * inputs() + j;
-                        self.m_inputs[idx] = value;
-                    }
-                }
-
-                calculate();
-
-                for(std::size_t i = 0; i < size(); ++i) {
-                    myOutputs[i] = self[i].getOutput();
-                }
-            }
-
             template< typename Context, std::size_t myIdx, std::size_t predecessorIdx, typename W >
             void calculateOutputs(Context& ctx, const W& wctx) {
                 auto& predecessorOutputs = std::get< predecessorIdx >(ctx);
                 auto& myOutputs = std::get< myIdx >(ctx);
                 const auto& weights = std::get< myIdx >(wctx.weights);
                 const auto& biases = std::get< myIdx >(wctx.biases);
-                auto& self = *this;
-
                 const auto predSize = predecessorOutputs.size();
+
                 for(std::size_t j = 0; j < inputs(); ++j) {
                     Var value{};
                     if(j < predSize) {
                         value = static_cast< Var >(predecessorOutputs[j]);
                     }
                     for(std::size_t i = 0; i < size(); ++i) {
-                        const auto idx = i * inputs() + j;
-                        self.m_inputs[idx] = value;
+                        m_inputs[i * inputs() + j] = value;
                     }
                 }
 
                 for(std::size_t i = 0; i < size(); ++i) {
                     for(std::size_t j = 0; j < inputs(); ++j) {
-                        self.m_weights[i * inputs() + j] = weights[i * inputs() + j];
+                        m_weights[i * inputs() + j] = weights[i * inputs() + j];
                     }
-                    self[i].setBias(biases[i]);
+                    m_biases[i] = biases[i];
                 }
 
                 calculate();
 
                 for(std::size_t i = 0; i < size(); ++i) {
-                    myOutputs[i] = self[i].getOutput();
+                    myOutputs[i] = m_outputs[i];
                 }
             }
 
@@ -231,17 +165,15 @@ namespace nn {
                                             m_dotProducts.size() * sizeof(float),
                                             m_dotProducts.data());
 
-                    // Finalize computation with bias and activation
-                    auto& self = *this;
                     for(const auto i : ranges::views::indices(size())) {
-                        m_dotProducts[i] += self[i].getBias();
+                        m_dotProducts[i] += m_biases[i];
                     }
 
                     for(const auto i : ranges::views::indices(size())) {
-                        auto& neuron = self[i];
-                        neuron.calculateOutput(m_dotProducts[i],
-                                               m_dotProducts.begin(),
-                                               m_dotProducts.end());
+                        auto& neuron = (*this)[i];
+                        m_outputs[i] = neuron.calculateOutput(m_dotProducts[i],
+                                                               m_dotProducts.begin(),
+                                                               m_dotProducts.end());
                     }
                 } catch(const cl::Error& e) {
                     std::cout << "OpenCL error (" << e.err()
@@ -251,21 +183,13 @@ namespace nn {
                 }
             }
 
-          public:
-            void syncWeights() {
-                auto& self = *this;
-                for(const auto i : ranges::views::indices(size())) {
-                    for(const auto j : ranges::views::indices(inputs())) {
-                        m_weights[i * inputs() + j] = self[i][j].weight;
-                    }
-                }
-            }
-
           protected:
             static constexpr auto bufferSize = size() * inputs();
-            std::array< float, bufferSize > m_weights;
-            std::array< float, bufferSize > m_inputs;
-            std::array< float, size() > m_dotProducts;
+            std::array< float, bufferSize > m_weights{};
+            std::array< float, bufferSize > m_inputs{};
+            std::array< float, size() > m_dotProducts{};
+            std::array< float, size() > m_biases{};
+            std::array< float, size() > m_outputs{};
         };
     } // namespace detail
 

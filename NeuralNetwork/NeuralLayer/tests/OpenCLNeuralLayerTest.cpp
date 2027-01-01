@@ -1,9 +1,10 @@
 #include "NeuralNetwork/NeuralLayer/OpenCL/OpenCLNeuralLayer.h"
 #include "NeuralNetwork/NeuralLayer/NeuralLayer.h"
+#include "NeuralNetwork/BackPropagation/BPContext.h"
 #include "NeuralNetwork/ActivationFunction/TanhFunction.h"
 #include "NeuralNetwork/Neuron/Neuron.h"
 
-#include <range/v3/all.hpp>
+#include <array>
 
 #define CATCH_CONFIG_NO_CPP17_UNCAUGHT_EXCEPTIONS
 #include <catch2/catch_all.hpp>
@@ -19,37 +20,31 @@ namespace {
         GIVEN(
          "A OpenCLNeuralLayer layer with 2 neurons and 2 inputs as well as a "
          "regular layer with the same topology") {
-            nn::NeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 > regularLayer;
-            nn::OpenCLNeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 > openClLayer;
+            using Pred = nn::NeuralLayer< nn::Neuron, nn::TanhFunction, 2 >;
+            using Layer = nn::NeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 >;
+            using OpenCL = nn::OpenCLNeuralLayer< nn::Neuron, nn::TanhFunction, 2, 2 >;
+            using Ctx = nn::bp::BPContext< float, std::tuple< Pred, Layer > >;
+            using OclCtx = nn::bp::BPContext< float, std::tuple< Pred, OpenCL > >;
 
-            for (auto i : {0, 1}) {
-                openClLayer[i].setBias(regularLayer[i].getBias());
-                for (auto j : {0, 1}) {
-                    openClLayer[i].setWeight(j, regularLayer[i].getWeight(j));
-                }
-            }
-
-            regularLayer[0][0].value = 0.1f;
-            regularLayer[0][1].value = 0.2f;
-            regularLayer[1][0].value = 0.1f;
-            regularLayer[1][1].value = 0.2f;
-
-            openClLayer.setInput(0, 0.1);
-            openClLayer.setInput(1, 0.2);
+            Layer regularLayer;
+            OpenCL openClLayer;
+            Ctx regCtx;
+            OclCtx openclCtx;
+            std::get< 0 >(regCtx.outputs) = {0.1f, 0.2f};
+            std::get< 0 >(openclCtx.outputs) = {0.1f, 0.2f};
+            std::get< 1 >(regCtx.weights) = {0.5f, 0.5f, 0.5f, 0.5f};
+            std::get< 1 >(openclCtx.weights) = {0.5f, 0.5f, 0.5f, 0.5f};
+            std::get< 1 >(regCtx.biases) = {0.25f, 0.25f};
+            std::get< 1 >(openclCtx.biases) = {0.25f, 0.25f};
 
             WHEN("The weights and the inputs of both layers are identical") {
                 THEN("The output is of both layers identical") {
-                    using Context = std::tuple<std::array<float, 2>>;
-                    Context regCtx, openclCtx;
-                    regularLayer.calculateOutputs<Context, 0>(regCtx);
-                    openClLayer.calculateOutputs<Context, 0>(openclCtx);
-                    const auto expected_output = std::get<0>(regCtx)[0];
-                    const auto actual_output = std::get<0>(openclCtx)[0];
-                    REQUIRE_THAT(expected_output, Catch::Matchers::WithinRel(actual_output));
-
-                    const auto expected_output2 = std::get<0>(regCtx)[1];
-                    const auto actual_output2 = std::get<0>(openclCtx)[1];
-                    REQUIRE_THAT(expected_output2, Catch::Matchers::WithinRel(actual_output2));
+                    regularLayer.template calculateOutputs< Ctx::Forward, 1, 0 >(regCtx.outputs, regCtx);
+                    openClLayer.template calculateOutputs< OclCtx::Forward, 1, 0 >(openclCtx.outputs, openclCtx);
+                    for(std::size_t i = 0; i < 2; ++i) {
+                        REQUIRE_THAT(std::get< 1 >(regCtx.outputs)[i],
+                                     Catch::Matchers::WithinRel(std::get< 1 >(openclCtx.outputs)[i]));
+                    }
                 }
             }
         }

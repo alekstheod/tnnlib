@@ -46,7 +46,6 @@ namespace nn::bp {
         using Base::end;
         using Base::for_each;
         using Base::inputs;
-        using Base::setInput;
         using Base::size;
         using Base::operator[];
         using Base::calculateOutputs;
@@ -74,27 +73,16 @@ namespace nn::bp {
             auto& weights = std::get< myIdx >(ctx.weights);
             auto& biases = std::get< myIdx >(ctx.biases);
             const auto& connections = std::get< myIdx >(ctx.connections);
-            for(const auto neuronId : ranges::views::indices(size())) {
+            const auto& outputs = ctx.outputs;
+            for(std::size_t neuronId = 0; neuronId < size(); ++neuronId) {
                 const Var neuronDelta = deltas[neuronId];
-
-                if constexpr (myIdx > 0) {
-                    const auto& outputs = ctx.outputs;
-                    for(std::size_t s = 0; s < Grid::K::size; ++s) {
-                        const auto& connection = connections[neuronId * Grid::K::size + s];
-                        if(const Var* input = outputOf< Var >(outputs, connection)) {
-                            weights[neuronId * Grid::K::size + s] -=
-                             learningRate * (*input) * neuronDelta;
-                        }
-                    }
-                } else {
-                    auto& neuron = (*this)[neuronId];
-                    for(std::size_t s = 0; s < Grid::K::size; ++s) {
-                        const Var inputValue = neuron[s].value;
+                for(std::size_t s = 0; s < Grid::K::size; ++s) {
+                    const auto& connection = connections[neuronId * Grid::K::size + s];
+                    if(const Var* input = outputOf< Var >(outputs, connection)) {
                         weights[neuronId * Grid::K::size + s] -=
-                         learningRate * inputValue * neuronDelta;
+                         learningRate * (*input) * neuronDelta;
                     }
                 }
-
                 biases[neuronId] -= learningRate * neuronDelta;
             }
         }
@@ -105,22 +93,13 @@ namespace nn::bp {
             auto& weightGrads = std::get< myIdx >(ctx.weightGradients);
             auto& biasGrads = std::get< myIdx >(ctx.biasGradients);
             const auto& connections = std::get< myIdx >(ctx.connections);
+            const auto& outputs = ctx.outputs;
             for(std::size_t neuronId = 0; neuronId < size(); ++neuronId) {
                 const Var delta = deltas[neuronId];
-
-                if constexpr (myIdx > 0) {
-                    const auto& outputs = ctx.outputs;
-                    for(std::size_t s = 0; s < Grid::K::size; ++s) {
-                        const auto& connection = connections[neuronId * Grid::K::size + s];
-                        if(const Var* input = outputOf< Var >(outputs, connection)) {
-                            weightGrads[neuronId * Grid::K::size + s] += (*input) * delta;
-                        }
-                    }
-                } else {
-                    auto& neuron = (*this)[neuronId];
-                    for(std::size_t s = 0; s < Grid::K::size; ++s) {
-                        const Var inputValue = neuron[s].value;
-                        weightGrads[neuronId * Grid::K::size + s] += inputValue * delta;
+                for(std::size_t s = 0; s < Grid::K::size; ++s) {
+                    const auto& connection = connections[neuronId * Grid::K::size + s];
+                    if(const Var* input = outputOf< Var >(outputs, connection)) {
+                        weightGrads[neuronId * Grid::K::size + s] += (*input) * delta;
                     }
                 }
                 biasGrads[neuronId] += delta;

@@ -2,6 +2,8 @@
 
 #include "NeuralNetwork/NeuralLayer/ConvolutionLayer.h"
 #include "NeuralNetwork/Neuron/PoolingNeuron.h"
+#include <ConnectionData.h>
+#include <array>
 
 namespace nn {
 
@@ -14,19 +16,35 @@ namespace nn {
             using Internal::end;
             using Internal::for_each;
             using Internal::inputs;
-            using Internal::setInput;
             using Internal::size;
             using Internal::operator[];
-            using Internal::calculateOutputs;
             using Internal::defaultConnection;
-            // We can't adjust this layer as the
-            // number of inputs and neurons depends
-            // on the convolution grid and frame sizes
+            using Var = typename Internal::Var;
+
             template< unsigned int inputs >
             using adjust = PoolingLayer;
 
             template< typename VarType >
             using use = PoolingLayer< typename Internal::template use< VarType > >;
+
+            template< typename Context, std::size_t myIdx, std::size_t predecessorIdx, typename W >
+            void calculateOutputs(Context& ctx, const W& wctx) {
+                auto& myOutputs = std::get< myIdx >(ctx);
+                const auto& connections = std::get< myIdx >(wctx.connections);
+                constexpr auto neuronInputs = Internal::inputs();
+                std::array< Var, neuronInputs > values{};
+                Internal::for_each([&](auto i, auto& neuron) {
+                    for(std::size_t s = 0; s < neuronInputs; ++s) {
+                        const auto& connection = connections[i.value * neuronInputs + s];
+                        if(const Var* input = outputOf< Var >(ctx, connection)) {
+                            values[s] = *input;
+                        } else {
+                            values[s] = Var{};
+                        }
+                    }
+                    myOutputs[i.value] = neuron.calculateOutput(Var{}, std::begin(values), std::end(values));
+                });
+            }
         };
     } // namespace detail
 

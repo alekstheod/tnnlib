@@ -1,20 +1,15 @@
 #include "NeuralNetwork/NeuralLayer/ConvolutionLayer.h"
 #include "NeuralNetwork/NeuralLayer/NeuralLayer.h"
+#include "NeuralNetwork/BackPropagation/BPContext.h"
 #include "NeuralNetwork/ActivationFunction/SigmoidFunction.h"
 #include "NeuralNetwork/Neuron/Neuron.h"
 
-#include <range/v3/all.hpp>
+#include <array>
 
 #define CATCH_CONFIG_NO_CPP17_UNCAUGHT_EXCEPTIONS
 #include <catch2/catch_all.hpp>
 
 namespace {
-    template< typename Neuron >
-    void assertValidInputs(const Neuron& neuron, const std::vector< float >& expected) {
-        for(std::size_t i = 0; i < expected.size(); i++) {
-            REQUIRE_THAT(neuron[i].value, Catch::Matchers::WithinRel(expected[i]));
-        }
-    }
 
     SCENARIO("Convolution layer set inputs", "[layer][convolution][forward]") {
         GIVEN(
@@ -25,17 +20,21 @@ namespace {
             using SlidingWindow =
              nn::SlidingWindow< width, height, nn::Kernel< 3, 3, stride > >;
 
+            using Pred = nn::NeuralLayer< nn::Neuron, nn::SigmoidFunction, width * height >;
             using ConvolutionLayer =
              nn::ConvolutionLayer< nn::NeuralLayer, nn::Neuron, nn::SigmoidFunction, SlidingWindow >;
+            using Ctx = nn::bp::BPContext< float, std::tuple< Pred, ConvolutionLayer > >;
             auto layer = ConvolutionLayer{};
+            Ctx ctx;
+            for(std::size_t i = 0; i < width * height; ++i) {
+                std::get< 0 >(ctx.outputs)[i] = static_cast< float >(i + 1);
+            }
             WHEN(
              "input is a grid filled with the increasing sequence of "
              "integers") {
-                for(auto i : ranges::views::ints(0, 25)) {
-                    layer.setInput(i, static_cast< float >(i + 1));
-                }
+                layer.template calculateOutputs< Ctx::Forward, 1, 0 >(ctx.outputs, ctx);
 
-                THEN("The expected inputs can be described as a following") {
+                THEN("The expected outputs can be described as a following") {
                     std::vector< std::vector< float > > inputs = {
                      {1, 2, 3, 6, 7, 8, 11, 12, 13},
                      {3, 4, 5, 8, 9, 10, 13, 14, 15},
@@ -46,13 +45,17 @@ namespace {
                      {21, 22, 23, 0, 0, 0, 0, 0, 0},
                      {23, 24, 25, 0, 0, 0, 0, 0, 0},
                      {25, 0, 0, 0, 0, 0, 0, 0, 0}};
+                    const auto& conn = std::get< 1 >(ctx.connections);
                     for(const auto id : ranges::views::ints(0, 9)) {
-                        assertValidInputs(layer[id], inputs[id]);
+                        for(std::size_t s = 0; s < 9; ++s) {
+                            const auto* input = nn::outputOf< float >(ctx.outputs, conn[id * 9 + s]);
+                            REQUIRE_THAT(input ? *input : 0.f,
+                                         Catch::Matchers::WithinRel(inputs[id][s]));
+                        }
                     }
                 }
             }
         }
     }
-
 
 } // namespace

@@ -44,11 +44,10 @@ namespace nn {
              BPNeuralLayer< typename NeuralLayerType::template adjust< inputs > >;
 
             using Base::calculateOutputs;
+            using Base::defaultConnection;
             using Base::for_each;
-            using Base::getWeight;
             using Base::inputs;
             using Base::size;
-            using Base::syncWeights;
             using Base::operator[];
 
             BPNeuralLayer() = default;
@@ -56,17 +55,6 @@ namespace nn {
             template< typename... Args >
             BPNeuralLayer(Args&&... args)
              : Base(std::forward< Args >(args)...) {
-            }
-
-            void setInput(unsigned int inputId, const Var& value) {
-                auto& self = *this;
-                utils::for_< size() >([&self, inputId, &value](const auto& i) mutable {
-                    const auto idx = i.value * inputs() + inputId;
-                    self.m_inputs[idx] = value;
-                    auto& neuron = self[i.value];
-                    neuron[inputId].value = value;
-                    neuron[inputId].weight = self.m_weights[idx];
-                });
             }
 
             struct OpenCLProgram {

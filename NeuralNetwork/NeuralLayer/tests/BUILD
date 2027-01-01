@@ -7,6 +7,7 @@ cc_test(
     deps = [
         "//:tnnlib_utils",
         "//NeuralNetwork/ActivationFunction",
+        "//NeuralNetwork/BackPropagation",
         "//NeuralNetwork/NeuralLayer",
         "//NeuralNetwork/Neuron",
         "@catch2//:catch2_main",
@@ -22,6 +23,7 @@ cc_test(
     deps = [
         "//:tnnlib_utils",
         "//NeuralNetwork/ActivationFunction",
+        "//NeuralNetwork/BackPropagation",
         "//NeuralNetwork/NeuralLayer:OpenCLNeuralLayer",
         "//NeuralNetwork/Neuron",
         "@catch2//:catch2_main",

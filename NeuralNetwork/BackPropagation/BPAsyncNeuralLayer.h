@@ -46,24 +46,26 @@ namespace nn {
 
                 std::array< std::future< void >, size() > weightFutures;
 
-                utils::for_< size() >([&, this](const auto& i) {
+                utils::for_< size() >([&](const auto& i) {
                     const Var delta = deltas[i.value];
                     const auto idx = i.value;
                     std::promise< void > promise;
                     weightFutures[idx] = promise.get_future();
                     boost::asio::post(nn::detail::pool(),
-                                      [this, idx, delta, &outputs, &connections, &weights, &biases, &learningRate, promise = std::move(promise)]() mutable {
+                                      [delta,
+                                       &outputs,
+                                       &connections,
+                                       &weights,
+                                       &biases,
+                                       &learningRate,
+                                       promise = std::move(promise)]() mutable {
                                           for(std::size_t s = 0; s < inputsNumber; ++s) {
-                                              if constexpr (myIdx > 0) {
-                                                  const auto& connection = connections[idx * inputsNumber + s];
-                                                  if(const Var* input = outputOf< Var >(outputs, connection)) {
-                                                      weights[idx * inputsNumber + s] -=
-                                                       learningRate * (*input) * delta;
-                                                  }
-                                              } else {
-                                                  const Var input = (*this)[idx][s].value;
+                                              const auto& connection =
+                                               connections[idx * inputsNumber + s];
+                                              if(const Var* input =
+                                                  outputOf< Var >(outputs, connection)) {
                                                   weights[idx * inputsNumber + s] -=
-                                                   learningRate * input * delta;
+                                                   learningRate * (*input) * delta;
                                               }
                                           }
                                           biases[idx] -= learningRate * delta;

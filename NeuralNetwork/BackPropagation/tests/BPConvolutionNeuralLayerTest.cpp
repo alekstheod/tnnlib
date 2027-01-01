@@ -5,8 +5,7 @@
 #include "NeuralNetwork/ActivationFunction/TanhFunction.h"
 #include "NeuralNetwork/Neuron/Neuron.h"
 
-
-#include <range/v3/all.hpp>
+#include <array>
 
 #define CATCH_CONFIG_NO_CPP17_UNCAUGHT_EXCEPTIONS
 #include <catch2/catch_all.hpp>
@@ -19,12 +18,12 @@ namespace {
     using SlidingWindow =
      nn::SlidingWindow< width, height, nn::Kernel< 3, 3, 2 > >;
 
+    using Pred = nn::NeuralLayer< nn::Neuron, nn::TanhFunction, width * height >;
     using ConvolutionLayer =
      nn::ConvolutionLayer< nn::NeuralLayer, nn::Neuron, nn::TanhFunction, SlidingWindow >;
 
     using BPConvolutionNeuralLayer = nn::bp::BPNeuralLayer< ConvolutionLayer >;
-    using BPCtx = nn::bp::BPContext< float, std::tuple< BPConvolutionNeuralLayer > >;
-    using Var = typename BPConvolutionNeuralLayer::Var;
+    using BPCtx = nn::bp::BPContext< float, std::tuple< Pred, BPConvolutionNeuralLayer > >;
 
     SCENARIO("BPConvolutionNeuralLayer weight calculation test",
              "[layer][convolution][backward]") {
@@ -34,9 +33,8 @@ namespace {
              "calculateWeights is called with learning rate 1, delta = 0.5, "
              "inputs = 1.0 and weights = 0.5") {
                 BPCtx bpCtx;
-                auto& deltas = std::get< 0 >(bpCtx.deltas);
-                auto& weights = std::get< 0 >(bpCtx.weights);
-                auto& biases = std::get< 0 >(bpCtx.biases);
+                auto& deltas = std::get< 1 >(bpCtx.deltas);
+                auto& weights = std::get< 1 >(bpCtx.weights);
                 constexpr auto kernelSize = 9;
 
                 for(auto nid : ranges::views::ints(0, 9)) {
@@ -44,21 +42,20 @@ namespace {
                     for(auto i : ranges::views::indices(kernelSize)) {
                         weights[nid * kernelSize + i] = 0.5f;
                     }
-                    biases[nid] = layer[nid].getBias();
                 }
 
-                for(auto i : ranges::views::ints(0, 25)) {
-                    layer.setInput(i, static_cast< float >(1.f));
-                }
+                std::get< 0 >(bpCtx.outputs).fill(1.f);
+                const auto& conn = std::get< 1 >(bpCtx.connections);
 
                 REQUIRE(9 == layer.size());
 
-                layer.template calculateWeights< BPCtx, 0 >(bpCtx, 1.f);
+                layer.template calculateWeights< BPCtx, 1 >(bpCtx, 1.f);
 
                 THEN("Weights are updated correctly based on input values") {
                     for(auto nid : ranges::views::ints(0, 9)) {
                         for(auto wid : ranges::views::ints(0, 9)) {
-                            Var expected = (layer[nid][wid].value > 0.0f) ? 0.0f : 0.5f;
+                            const auto* input = nn::outputOf< float >(bpCtx.outputs, conn[nid * kernelSize + wid]);
+                            const float expected = input ? 0.0f : 0.5f;
                             REQUIRE_THAT(expected,
                                          Catch::Matchers::WithinRel(
                                           weights[nid * kernelSize + wid]));
