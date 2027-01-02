@@ -1,3 +1,5 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+
 cc_binary(
     name = "ocr",
     srcs = glob(["src/*.cpp"]),
@@ -10,11 +12,8 @@ cc_binary(
         "//:tnnlib_utils",
         "//NeuralNetwork/ActivationFunction",
         "//NeuralNetwork/BackPropagation",
-        "//NeuralNetwork/BackPropagation:OpenCLNeuralLayer",
-        "//NeuralNetwork/NeuralLayer:OpenCLNeuralLayer",
         "//NeuralNetwork/Neuron",
         "//NeuralNetwork/Serialization",
-        "//third_party/opencl:opencl",
         "@boost//:asio",
         "@boost//:filesystem",
         "@boost//:gil",

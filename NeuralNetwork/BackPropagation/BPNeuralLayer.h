@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NeuralNetwork/Kernels/Update.h"
 #include "NeuralNetwork/NeuralLayer/NeuralLayer.h"
 
 #include <MPL/TypeTraits.h>
@@ -117,64 +118,40 @@ namespace nn::bp {
 
         template< typename BPCtx, std::size_t myIdx >
         void calculateWeights(BPCtx& ctx, const Var& learningRate) {
-            auto& deltas = std::get< myIdx >(ctx.deltas);
-            auto& weights = std::get< myIdx >(ctx.weights);
-            auto& biases = std::get< myIdx >(ctx.biases);
-            const auto& connections = std::get< myIdx >(ctx.connections);
-            constexpr auto inputsNumber = inputs();
-            const auto& outputs = ctx.outputs;
-
-            for_each([&](auto i, auto&) {
-                const Var delta = deltas[i.value];
-                for(std::size_t s = 0; s < inputsNumber; ++s) {
-                    const auto& connection = connections[i.value * inputsNumber + s];
-                    if(const Var* input = outputOf< Var >(outputs, connection)) {
-                        weights[i.value * inputsNumber + s] -= learningRate * (*input) * delta;
-                    }
-                }
-                biases[i.value] -= learningRate * delta;
-            });
+            kernel::calc_weights< Var >(kernel::CalcWeightsParams< Var, typename BPCtx::Forward >{
+             std::get< myIdx >(ctx.weights).data(),
+             std::get< myIdx >(ctx.biases).data(),
+             std::get< myIdx >(ctx.connections).data(),
+             &ctx.outputs,
+             std::get< myIdx >(ctx.deltas).data(),
+             size(),
+             inputs(),
+             learningRate});
         }
 
         template< typename BPCtx, std::size_t myIdx >
         void accumulateGradients(BPCtx& ctx) {
-            auto& deltas = std::get< myIdx >(ctx.deltas);
-            auto& weightGrads = std::get< myIdx >(ctx.weightGradients);
-            auto& biasGrads = std::get< myIdx >(ctx.biasGradients);
-            const auto& connections = std::get< myIdx >(ctx.connections);
-            constexpr auto inputsNumber = inputs();
-            const auto& outputs = ctx.outputs;
-
-            for_each([&](auto i, auto&) {
-                const Var delta = deltas[i.value];
-                for(std::size_t s = 0; s < inputsNumber; ++s) {
-                    const auto& connection = connections[i.value * inputsNumber + s];
-                    if(const Var* input = outputOf< Var >(outputs, connection)) {
-                        weightGrads[i.value * inputsNumber + s] += (*input) * delta;
-                    }
-                }
-                biasGrads[i.value] += delta;
-            });
+            kernel::accumulate_gradients< Var >(
+             kernel::AccumulateGradientsParams< Var, typename BPCtx::Forward >{
+              std::get< myIdx >(ctx.connections).data(),
+              &ctx.outputs,
+              std::get< myIdx >(ctx.deltas).data(),
+              std::get< myIdx >(ctx.weightGradients).data(),
+              std::get< myIdx >(ctx.biasGradients).data(),
+              size(),
+              inputs()});
         }
 
         template< typename BPCtx, std::size_t myIdx >
         void applyGradients(BPCtx& ctx, const Var& learningRate) {
-            auto& weightGrads = std::get< myIdx >(ctx.weightGradients);
-            auto& biasGrads = std::get< myIdx >(ctx.biasGradients);
-            auto& weights = std::get< myIdx >(ctx.weights);
-            auto& biases = std::get< myIdx >(ctx.biases);
-            constexpr auto inputsNumber = inputs();
-
-            for_each([&](auto i, auto&) {
-                for(std::size_t s = 0; s < inputsNumber; ++s) {
-                    weights[i.value * inputsNumber + s] -=
-                     learningRate * weightGrads[i.value * inputsNumber + s];
-                    weightGrads[i.value * inputsNumber + s] = Var{};
-                }
-
-                biases[i.value] -= learningRate * biasGrads[i.value];
-                biasGrads[i.value] = Var{};
-            });
+            kernel::apply_gradients< Var >(kernel::ApplyGradientsParams< Var >{
+             std::get< myIdx >(ctx.weights).data(),
+             std::get< myIdx >(ctx.biases).data(),
+             std::get< myIdx >(ctx.weightGradients).data(),
+             std::get< myIdx >(ctx.biasGradients).data(),
+             size(),
+             inputs(),
+             learningRate});
         }
     };
 } // namespace nn::bp

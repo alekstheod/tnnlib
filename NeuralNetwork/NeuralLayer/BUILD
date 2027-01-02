@@ -1,18 +1,14 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
 cc_library(
     name = "NeuralLayer",
     srcs = glob(
         ["**/*.cpp"],
-        exclude = [
-            "tests/**",
-            "OpenCL/**",
-        ],
+        exclude = ["tests/**"],
     ),
     hdrs = glob(
         ["**/*.h"],
-        exclude = [
-            "tests/**",
-            "OpenCL/**",
-        ],
+        exclude = ["tests/**"],
     ),
     copts = ["-Werror"],
     includes = ["."],
@@ -21,31 +17,10 @@ cc_library(
     ],
     deps = [
         "//:tnnlib_utils",
+        "//NeuralNetwork/Kernels:Dot",
         "//NeuralNetwork/Neuron",
         "@boost//:asio",
         "@cereal",
         "@range-v3",
-    ],
-)
-
-cc_library(
-    name = "OpenCLNeuralLayer",
-    srcs = [
-        "OpenCL/OpenCLNeuralLayer.cpp",
-    ],
-    hdrs = [
-        "OpenCL/OpenCLNeuralLayer.h",
-    ],
-    copts = ["-Werror"],
-    data = ["OpenCL/dot_product.cl"],
-    includes = ["."],
-    tags = ["openCL"],
-    visibility = [
-        "//visibility:public",
-    ],
-    deps = [
-        ":NeuralLayer",
-        "//:tnnlib_utils",
-        "//third_party/opencl:opencl",
     ],
 )

@@ -1,3 +1,5 @@
+load("@rules_cc//cc:defs.bzl", "cc_test")
+
 # https://docs.bazel.build/versions/master/be/c-cpp.html#cc_binary
 cc_test(
     name = "tnnlib_test",
@@ -8,7 +10,6 @@ cc_test(
         "//NeuralNetwork/ActivationFunction",
         "//NeuralNetwork/BackPropagation",
         "//NeuralNetwork/NeuralLayer",
-        "//NeuralNetwork/NeuralLayer:OpenCLNeuralLayer",
         "//NeuralNetwork/Neuron",
         "//NeuralNetwork/Serialization",
     ],

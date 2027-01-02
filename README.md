@@ -8,7 +8,7 @@
 
 - **Compile-time network composition**: Define perceptrons with template-based layers and neurons.
 - **Fluent builder API**: Construct networks with `nn::build<VarType>()` using `input`, `dense`, `conv`, `pool`, `async`, and `with_neuron`.
-- **Layer support**: Input, dense/neural, complex/heterogeneous, convolution, pooling, async, and OpenCL-accelerated layers.
+- **Layer support**: Input, dense/neural, complex/heterogeneous, convolution, pooling, and async layers.
 - **Neuron and activation options**: Includes `Neuron`, `PoolingNeuron`, `RecurrentNeuron`, and activation functions such as Sigmoid, Tanh, Softmax, LogScaleSoftmax, BiopolarSigmoid, ReLU, Binary, and Threshold.
 - **Backpropagation training**: `BepAlgorithm` supports configurable error functions, momentum, batch training, and evaluation.
 - **Connection matrix support**: Sparse/custom connections can be defined for non-standard wiring, including recurrent or cross-layer connections.
@@ -83,12 +83,6 @@ The project uses [Bazelisk](https://github.com/bazelbuild/bazelisk) as the Bazel
 bazelisk --host_jvm_args=-Xmx3g --host_jvm_args=-Xms512m test --jobs=2 --config=asan //...
 ```
 
-OpenCL targets are tagged with `openCL`. On systems without OpenCL, exclude them:
-
-```bash
-bazelisk test --config=asan //... --test_tag_filters=-openCL
-```
-
 ## OCR Example
 
 The repository includes a small OCR example that trains a CNN-style perceptron on handwritten digit samples.
@@ -113,7 +107,7 @@ bazel run //ocr:ocr -- perceptron.json external/OcrSamples/samples/0_4.png
 
 - Windows build support
 - Expanded documentation and API examples
-- Additional performance and OpenCL workflow improvements
+- Additional performance improvements
 
 ## License
 

@@ -27,7 +27,6 @@ before_build:
   - set BOOST_ROOT=C:\Libraries\boost_1_67_0
   - C:\tools\vcpkg\vcpkg install zlib
   - C:\tools\vcpkg\vcpkg install libpng
-  - C:\tools\vcpkg\vcpkg install opencl
 
 cache:
   - c:\tools\vcpkg\installed

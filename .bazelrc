@@ -1,9 +1,13 @@
 build -c opt --cxxopt='-std=c++23'
+build --copt=-Wno-unused-command-line-argument
 
-# OpenCL configuration
-# Use --config=opencl to enable OpenCL features
-build:opencl --define=opencl=true
-build:opencl --cxxopt='-std=c++23'
+# ROCm/HIP configuration (see third_party/rocm/README for distro setup)
+build:rocm --define=rocm=true
+build:rocm --define=using_rocm_hipcc=true
+build:rocm --@rules_ml_toolchain//common:enable_rocm=True
+build:rocm --repo_env=TF_NEED_ROCM=1
+build:rocm --repo_env=ROCM_DISTRO_URL=https://stable.repo.amd.com/rocm/core/tarball/therock-dist-linux-multiarch-10.2.0.tar.gz
+build:rocm --repo_env=ROCM_DISTRO_HASH=6ac0b54de1a410b9727c37607c4c2cb6b4795c3db0a9b01393bccc8d8d01e87b
 
 # AddressSanitizer configuration
 build:asan --strip=never

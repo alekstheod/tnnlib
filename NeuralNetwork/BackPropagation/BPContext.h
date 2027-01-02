@@ -23,14 +23,14 @@ void serialize(Archive& ar, Connection& src) {
 
 namespace nn::bp {
 
-template< typename Var, typename LayersTuple >
-struct BPContext;
+template< typename Var, typename LayersTuple, template< typename, std::size_t > class Array = std::array >
+struct BPContextImpl;
 
-template< typename Var, typename... Layers >
-struct BPContext< Var, std::tuple< Layers... > > {
-    using Forward = std::tuple<std::array<Var, Layers::size()>...>;
-    using Gradients = std::tuple<std::array<Var, Layers::size() * Layers::inputs()>...>;
-    using Connections = std::tuple<std::array<Connection, Layers::size() * Layers::inputs()>...>;
+template< typename Var, typename... Layers, template< typename, std::size_t > class Array >
+struct BPContextImpl< Var, std::tuple< Layers... >, Array > {
+    using Forward = std::tuple<Array<Var, Layers::size()>...>;
+    using Gradients = std::tuple<Array<Var, Layers::size() * Layers::inputs()>...>;
+    using Connections = std::tuple<Array<Connection, Layers::size() * Layers::inputs()>...>;
 
     Forward outputs{};
     Gradients weights{};
@@ -126,6 +126,9 @@ struct BPContext< Var, std::tuple< Layers... > > {
     }
 };
 
+template< typename Var, typename LayersTuple >
+using BPContext = BPContextImpl< Var, LayersTuple, std::array >;
+
 /// Serializes one connection override.
 template< typename Archive >
 void serialize(Archive& ar, ConnectionData::Entry& entry) {
@@ -142,8 +145,8 @@ void serialize(Archive& ar, ConnectionData& data) {
     ar(data.entries);
 }
 
-template< typename Archive, typename Var, typename... Layers >
-void serialize(Archive& ar, BPContext< Var, std::tuple< Layers... > >& ctx) {
+template< typename Archive, typename Var, typename... Layers, template< typename, std::size_t > class Array >
+void serialize(Archive& ar, BPContextImpl< Var, std::tuple< Layers... >, Array >& ctx) {
     ar(cereal::make_nvp("weights", ctx.weights));
     ar(cereal::make_nvp("biases", ctx.biases));
     if constexpr(std::is_same_v< typename Archive::is_loading, std::true_type >) {

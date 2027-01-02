@@ -1,6 +1,9 @@
 #pragma once
 
 #include "NeuralNetwork/BackPropagation/BPContext.h"
+#if defined(NN_WITH_HIP)
+#include "NeuralNetwork/BackPropagation/HIPBPContext.h"
+#endif
 #include "NeuralNetwork/BackPropagation/BPNeuralLayer.h"
 #include "NeuralNetwork/BackPropagation/BPConvolutionNeuralLayer.h"
 #include "NeuralNetwork/BackPropagation/ErrorFunction.h"
@@ -14,7 +17,17 @@
 
 namespace nn::bp {
 
-    template< typename PerceptronType, template< class > class ErrorCalculator = SquaredError >
+#if defined(NN_WITH_HIP)
+    template< typename Var, typename Layers >
+    using DefaultBPContext = HIPBPContext< Var, Layers >;
+#else
+    template< typename Var, typename Layers >
+    using DefaultBPContext = BPContext< Var, Layers >;
+#endif
+
+    template< typename PerceptronType,
+              template< class > class ErrorCalculator = SquaredError,
+              template< typename, typename > class Context = DefaultBPContext >
     class BepAlgorithm {
         using Var = typename PerceptronType::VarType;
         using Input = typename PerceptronType::Input;
@@ -24,7 +37,7 @@ namespace nn::bp {
 
         using Perceptron = typename PerceptronType::template wrap< BPNeuralLayer >;
         using Layers = typename Perceptron::Layers;
-        using BPCtx = BPContext< Var, Layers >;
+        using BPCtx = Context< Var, Layers >;
 
       public:
         using Prototype =

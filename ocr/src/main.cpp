@@ -49,7 +49,8 @@ using Perceptron = decltype(nn::build< VarType >()
                              .with_grid< 12, 15 >()
                              .with_kernel< 3, 3, 2 >()
                              .build() // conv end
-                             .dense< 30 >()
+                             .dense< 300 >()
+                             .dense< 300 >()
                              .dense< 10 >()
                              .with_neuron< nn::Neuron< nn::SoftmaxFunction > >())::type;
 

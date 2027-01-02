@@ -6,9 +6,24 @@
 #include <tuple>
 #include <vector>
 
+#if defined(__HIP__)
+#define NN_KERNEL_HD __host__ __device__
+#else
+#define NN_KERNEL_HD
+#endif
+
 namespace nn {
 
     static constexpr std::size_t connectionSentinel = std::numeric_limits< std::size_t >::max();
+
+    template< typename Array >
+    inline auto deviceData(const Array& arr) {
+        if constexpr(requires { arr.device_data(); }) {
+            return arr.device_data();
+        } else {
+            return arr.data();
+        }
+    }
 
     /// Identifies the source of a connection: output `neuron` of layer `layer`,
     /// stored as indices into BPContext::outputs. A disconnected connection
@@ -18,20 +33,20 @@ namespace nn {
         std::size_t layer = connectionSentinel;
         std::size_t neuron = connectionSentinel;
 
-        constexpr bool is_connected() const noexcept {
+        NN_KERNEL_HD constexpr bool is_connected() const noexcept {
             return layer != connectionSentinel;
         }
 
-        constexpr bool operator==(const Connection& other) const noexcept {
+        NN_KERNEL_HD constexpr bool operator==(const Connection& other) const noexcept {
             return layer == other.layer && neuron == other.neuron;
         }
 
-        constexpr bool operator!=(const Connection& other) const noexcept {
+        NN_KERNEL_HD constexpr bool operator!=(const Connection& other) const noexcept {
             return !(*this == other);
         }
     };
 
-    constexpr Connection connect(std::size_t layer, std::size_t neuron) {
+    NN_KERNEL_HD constexpr Connection connect(std::size_t layer, std::size_t neuron) {
         return Connection{layer, neuron};
     }
 

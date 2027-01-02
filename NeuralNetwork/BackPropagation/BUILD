@@ -1,11 +1,15 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+config_setting(
+    name = "rocm_enabled",
+    values = {"define": "rocm=true"},
+)
+
 cc_library(
     name = "BackPropagation",
     hdrs = glob(
         ["*.h"],
-        exclude = [
-            "tests/**",
-            "OpenCL/**",
-        ],
+        exclude = ["tests/**"],
     ),
     copts = ["-Werror"],
     includes = ["."],
@@ -13,29 +17,12 @@ cc_library(
         "//visibility:public",
     ],
     deps = [
+        "//NeuralNetwork/Kernels:Update",
         "//NeuralNetwork/NeuralLayer",
         "//NeuralNetwork/Perceptron",
         "@range-v3",
-    ],
-)
-
-cc_library(
-    name = "OpenCLNeuralLayer",
-    hdrs = glob(
-        ["OpenCL/*.h"],
-        exclude = [
-            "tests/**",
-        ],
-    ),
-    copts = ["-Werror"],
-    data = ["OpenCL/calc_weights.cl"],
-    includes = ["."],
-    visibility = [
-        "//visibility:public",
-    ],
-    deps = [
-        ":BackPropagation",
-        "//NeuralNetwork/NeuralLayer:OpenCLNeuralLayer",
-        "@range-v3",
-    ],
+    ] + select({
+        ":rocm_enabled": ["@local_config_rocm//:rocm"],
+        "//conditions:default": [],
+    }),
 )

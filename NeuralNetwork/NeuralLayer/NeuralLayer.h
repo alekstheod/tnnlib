@@ -4,6 +4,7 @@
 #include "NeuralNetwork/NeuralLayer/Tuple.h"
 
 #include <ConnectionData.h>
+#include "Dot.h"
 
 #include <MPL/Algorithm.h>
 
@@ -54,9 +55,8 @@ namespace nn {
             /// Default source of input slot `slot` of neuron `neuron` when
             /// this layer sits at `layerIdx` in a perceptron: the matching
             /// neuron of the predecessor layer (no source for layer 0).
-            static constexpr Connection defaultConnection(std::size_t layerIdx,
-                                                          std::size_t neuron,
-                                                          std::size_t slot) {
+            static constexpr Connection
+            defaultConnection(std::size_t layerIdx, std::size_t neuron, std::size_t slot) {
                 (void)neuron;
                 return layerIdx > 0 ? Connection{layerIdx - 1, slot} : Connection{};
             }
@@ -101,24 +101,20 @@ namespace nn {
                 const auto& connections = std::get< myIdx >(wctx.connections);
                 constexpr auto neuronInputs = inputs();
 
-                std::array< Var, size() > dotProducts;
-                utils::for_< size() >([&](auto i) {
-                    Var dot = biases[i.value];
-                    for(std::size_t s = 0; s < neuronInputs; ++s) {
-                        const auto& connection = connections[i.value * neuronInputs + s];
-                        if(const Var* input = outputOf< Var >(ctx, connection)) {
-                            dot += *input * weights[i.value * neuronInputs + s];
-                        }
-                    }
-                    dotProducts[i.value] = dot;
-                });
+                std::array< Var, size() > dotProducts{};
+                kernel::dot< Var >(kernel::DotParams< Var, Context >{nn::deviceData(weights),
+                                                                     nn::deviceData(biases),
+                                                                     nn::deviceData(connections),
+                                                                     &ctx,
+                                                                     size(),
+                                                                     neuronInputs,
+                                                                     dotProducts.data()});
 
                 utils::for_< size() >([this, &dotProducts, &myOutputs](auto i) {
                     myOutputs[i.value] = utils::get< i.value >(m_neurons).calculateOutput(
                      dotProducts[i.value], std::cbegin(dotProducts), std::cend(dotProducts));
                 });
             }
-
 
 
           private:
